@@ -1,0 +1,16 @@
+{
+  "webcredentials": {
+    "apps": [
+      "XS97MJ48D8.arsaylik.LynappSonIOS"
+    ]
+  },
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "XS97MJ48D8.arsaylik.LynappSonIOS",
+        "paths": ["*"]
+      }
+    ]
+  }
+}

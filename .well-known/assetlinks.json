@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.lynapp",
+      "sha256_cert_fingerprints": [
+        "86:AF:69:78:ED:3A:05:CF:9E:AF:00:96:E0:8C:EC:3C:F1:96:86:76:2D:CE:82:0A:3C:53:00:94:A0:F7:85:C1"
+      ]
+    }
+  }
+]

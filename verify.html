@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NiveLine – E-posta Doğrulama</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f1a;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      background: #1a1a2e;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 40px 32px;
+      max-width: 420px;
+      width: 90%;
+      text-align: center;
+    }
+    .logo { font-size: 48px; margin-bottom: 12px; }
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .subtitle { color: #888; font-size: 14px; margin-bottom: 28px; }
+    .divider { border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 20px 0; }
+    #state-loading { display: block; }
+    #state-success { display: none; }
+    #state-error   { display: none; }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-top-color: #4f46e5;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .code-box {
+      font-size: 42px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      font-family: 'Courier New', monospace;
+      background: rgba(79,70,229,0.15);
+      border: 1px solid rgba(79,70,229,0.4);
+      border-radius: 12px;
+      padding: 20px 16px;
+      margin: 16px 0;
+      color: #c4b5fd;
+    }
+    .copy-btn {
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-size: 15px;
+      cursor: pointer;
+      margin-top: 4px;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .copy-btn:hover { background: #4338ca; }
+    .secondary-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #fff;
+      margin-top: 12px;
+    }
+    .secondary-btn:hover { background: rgba(255,255,255,0.1); }
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .copy-ok { color: #4ade80; font-size: 13px; margin-top: 8px; height: 18px; }
+    .hint { color: #666; font-size: 13px; margin-top: 14px; }
+    .error-icon { font-size: 42px; margin-bottom: 12px; }
+    .error-msg { color: #f87171; margin-bottom: 16px; }
+    .app-hint {
+      background: rgba(79,70,229,0.1);
+      border-radius: 12px;
+      padding: 14px;
+      color: #a5b4fc;
+      font-size: 13px;
+      margin-top: 16px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">🔐</div>
+  <h1>NiveLine</h1>
+  <p class="subtitle">E-posta Doğrulama</p>
+  <hr class="divider" />
+
+  <!-- Yükleniyor -->
+  <div id="state-loading">
+    <div class="spinner"></div>
+    <p style="color:#888;font-size:14px;" id="loading-text">Uygulama açılıyor…</p>
+    <div id="loading-actions" class="action-stack" style="display:none;">
+      <a id="open-app-link-loading" class="copy-btn">📱 Uygulamada Aç</a>
+      <button class="copy-btn secondary-btn" onclick="requestCode()">Kodu Göster</button>
+    </div>
+  </div>
+
+  <!-- Başarılı -->
+  <div id="state-success">
+    <p style="color:#888;font-size:13px;margin-bottom:4px;">Doğrulama Kodunuz</p>
+    <div class="code-box" id="code-display"></div>
+    <button class="copy-btn" onclick="copyCode()">Kopyala</button>
+    <p class="copy-ok" id="copy-ok"></p>
+    <p class="hint">Bu kodu NiveLine uygulamasına giriniz.</p>
+    <div class="app-hint">
+      📱 Mobilde link önce uygulamayı açmayı dener.<br/>
+      Uygulama açılmazsa kodu burada manuel<br/>
+      görüntüleyip uygulamaya girebilirsiniz.
+    </div>
+  </div>
+
+  <!-- Hata -->
+  <div id="state-error">
+    <div class="error-icon">❌</div>
+    <p class="error-msg" id="error-text">Bir hata oluştu.</p>
+    <p class="hint">Link süresi dolmuş olabilir. Lütfen işlemi tekrar başlatın.</p>
+  </div>
+
+  <!-- Uygulamada Aç butonu — hata durumunda da mobilde gösterilir -->
+  <div id="open-app-section" class="action-stack" style="display:none;">
+    <hr class="divider" />
+    <a id="open-app-link" class="copy-btn" style="width:100%;display:inline-block;text-decoration:none;text-align:center;">📱 Uygulamada Aç</a>
+    <p class="hint" style="margin-top:8px;">Butona basarak NiveLine uygulamasına geçin</p>
+  </div>
+</div>
+
+<script>
+  var API_BASE = 'https://api.niveline.com';
+  var params = new URLSearchParams(window.location.search);
+  var token = params.get('t');
+  var isAndroid = /Android/i.test(navigator.userAgent);
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var isMobile = isAndroid || isIOS;
+  var autoOpenKey = token ? 'verify_auto_open:' + token : null;
+
+  function getCustomSchemeUrl() {
+    if (!token) return null;
+    return 'lynapp://verify?t=' + encodeURIComponent(token);
+  }
+
+  function getIntentUrl() {
+    if (!token || !isAndroid) return null;
+    return 'intent://verify?t=' + encodeURIComponent(token) +
+      '#Intent;scheme=lynapp;package=com.lynapp;action=android.intent.action.VIEW;category=android.intent.category.DEFAULT;category=android.intent.category.BROWSABLE;end';
+  }
+
+  // Android: custom scheme + intent fallback, iOS: custom scheme
+  function getAppUrl() {
+    return isAndroid ? getIntentUrl() : getCustomSchemeUrl();
+  }
+
+  function show(state) {
+    document.getElementById('state-loading').style.display = 'none';
+    document.getElementById('state-success').style.display = 'none';
+    document.getElementById('state-error').style.display   = 'none';
+    document.getElementById('state-' + state).style.display = 'block';
+    var section = document.getElementById('open-app-section');
+    if (section) {
+      section.style.display = (state === 'error' && token && isMobile) ? 'block' : 'none';
+    }
+  }
+
+  function copyCode() {
+    var code = document.getElementById('code-display').textContent;
+    navigator.clipboard.writeText(code).then(function() {
+      document.getElementById('copy-ok').textContent = 'Kopyalandı!';
+      setTimeout(function() { document.getElementById('copy-ok').textContent = ''; }, 2000);
+    });
+  }
+
+  // <a> tag'lerine href ayarla
+  function setupAppLinks() {
+    var url = getCustomSchemeUrl() || getAppUrl();
+    if (!url) return;
+    var btn = document.getElementById('open-app-link');
+    if (btn) btn.href = url;
+    var loadingBtn = document.getElementById('open-app-link-loading');
+    if (loadingBtn) loadingBtn.href = url;
+  }
+
+  function openAppWithFallback() {
+    var customUrl = getCustomSchemeUrl();
+    var intentUrl = getIntentUrl();
+    if (!customUrl && !intentUrl) return;
+
+    if (customUrl) {
+      window.location.href = customUrl;
+    }
+
+    if (intentUrl) {
+      setTimeout(function() {
+        if (!document.hidden) {
+          window.location.href = intentUrl;
+        }
+      }, 700);
+    }
+  }
+
+  function handleOpenAppClick(event) {
+    if (event) event.preventDefault();
+    openAppWithFallback();
+  }
+
+  function attemptOpenApp() {
+    if (!token || !isMobile) return;
+    if (autoOpenKey && sessionStorage.getItem(autoOpenKey) === '1') return;
+    if (autoOpenKey) {
+      sessionStorage.setItem(autoOpenKey, '1');
+    }
+    setTimeout(function() {
+      openAppWithFallback();
+    }, 250);
+  }
+
+  function showLoadingActions() {
+    var loadingText = document.getElementById('loading-text');
+    var loadingActions = document.getElementById('loading-actions');
+    if (loadingText) {
+      loadingText.textContent = 'Uygulama açılmazsa aşağıdaki seçenekleri kullanın.';
+    }
+    if (loadingActions && token && isMobile) {
+      loadingActions.style.display = 'block';
+    }
+  }
+
+  function requestCode() {
+    var loadingText = document.getElementById('loading-text');
+    var loadingActions = document.getElementById('loading-actions');
+    if (loadingText) {
+      loadingText.textContent = 'Doğrulama kodu alınıyor…';
+    }
+    if (loadingActions) {
+      loadingActions.style.display = 'none';
+    }
+    fetchCode(token);
+  }
+
+  async function fetchCode(token) {
+    try {
+      var res = await fetch(API_BASE + '/api/v1/auth/otp-from-link?t=' + encodeURIComponent(token));
+      if (res.ok) {
+        var data = await res.json();
+        var code = (data.data && data.data.code) || data.code;
+        document.getElementById('code-display').textContent = code;
+        show('success');
+      } else if (res.status === 404) {
+        document.getElementById('error-text').textContent = 'Link süresi dolmuş veya daha önce kullanılmış.';
+        show('error');
+      } else {
+        document.getElementById('error-text').textContent = 'Doğrulama kodu alınamadı. Lütfen tekrar deneyin.';
+        show('error');
+      }
+    } catch (e) {
+      document.getElementById('error-text').textContent = 'Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.';
+      show('error');
+    }
+  }
+
+  setupAppLinks();
+  var openAppLink = document.getElementById('open-app-link');
+  if (openAppLink) {
+    openAppLink.addEventListener('click', handleOpenAppClick);
+  }
+  var openAppLinkLoading = document.getElementById('open-app-link-loading');
+  if (openAppLinkLoading) {
+    openAppLinkLoading.addEventListener('click', handleOpenAppClick);
+  }
+  if (token) {
+    if (isMobile) {
+      attemptOpenApp();
+      setTimeout(showLoadingActions, 1400);
+    } else {
+      if (document.getElementById('loading-text')) {
+        document.getElementById('loading-text').textContent = 'Doğrulama kodu alınıyor…';
+      }
+      fetchCode(token);
+    }
+  } else {
+    document.getElementById('error-text').textContent = 'Geçersiz doğrulama linki.';
+    show('error');
+  }
+</script>
+</body>
+</html>
